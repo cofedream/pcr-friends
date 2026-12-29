@@ -39,6 +39,7 @@ class FakeService:
         self.enable_on_default = enable_on_default
         self.logger = FakeLogger()
         self.fullmatches = {}
+        self.prefixes = {}
 
     def on_fullmatch(self, *words, only_to_me=False):
         if len(words) == 1 and not isinstance(words[0], str):
@@ -47,6 +48,17 @@ class FakeService:
         def deco(func):
             for word in words:
                 self.fullmatches[word] = func
+            return func
+
+        return deco
+
+    def on_prefix(self, *words, only_to_me=False):
+        if len(words) == 1 and not isinstance(words[0], str):
+            words = words[0]
+
+        def deco(func):
+            for word in words:
+                self.prefixes[word] = func
             return func
 
         return deco

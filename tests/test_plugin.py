@@ -120,6 +120,78 @@ def private_handler(plugin, name):
     return next(c.func for c in plugin.commands if c.name == name)
 
 
+class FakeMessage(list):
+    def extract_plain_text(self):
+        return "".join(
+            str((getattr(segment, "data", None) or {}).get("text", ""))
+            for segment in self
+            if getattr(segment, "type", None) == "text"
+        )
+
+
+class FakeWriteClient:
+    def __init__(self, error=None):
+        self.calls = []
+        self.error = error
+
+    async def _call(self, method, **kwargs):
+        self.calls.append((method, kwargs))
+        if self.error is not None:
+            raise self.error
+        return SimpleNamespace()
+
+    async def friend_request(self, target_viewer_id):
+        return await self._call(
+            "friend_request", target_viewer_id=target_viewer_id
+        )
+
+    async def friend_accept(self, target_viewer_id):
+        return await self._call(
+            "friend_accept", target_viewer_id=target_viewer_id
+        )
+
+    async def friend_reject(self, target_viewer_id):
+        return await self._call(
+            "friend_reject", target_viewer_id=target_viewer_id
+        )
+
+    async def friend_cancel(self, target_viewer_id):
+        return await self._call(
+            "friend_cancel", target_viewer_id=target_viewer_id
+        )
+
+    async def friend_remove(self, target_viewer_id):
+        return await self._call(
+            "friend_remove", target_viewer_id=target_viewer_id
+        )
+
+
+def write_group_event(text="", user_id=100, self_id=999, message=None):
+    if message is None:
+        message = FakeMessage(
+            [SimpleNamespace(type="text", data={"text": text})]
+        )
+    return SimpleNamespace(
+        user_id=user_id, self_id=self_id, message=message
+    )
+
+
+def private_write_session(
+    user_id=200, arg="", detail_type="private", self_id=999, message=None
+):
+    return SimpleNamespace(
+        ctx=SimpleNamespace(
+            detail_type=detail_type,
+            user_id=user_id,
+            self_id=self_id,
+            message=[] if message is None else message,
+        ),
+        send=AsyncMock(),
+        current_arg_text=arg,
+        current_arg=arg,
+    )
+
+
 def test_package_exports_registered_service(plugin):
     assert plugin.package.sv is plugin.sv
 
@@ -150,15 +222,50 @@ def test_private_commands_cover_commands_and_aliases(plugin):
         "查好友": ("好友列表",),
         "查好友申请": ("收到的申请",),
         "查已发申请": ("发出的申请",),
+        "加好友": (),
+        "同意好友": ("接受好友",),
+        "拒绝好友": (),
+        "取消申请": ("取消好友申请",),
+        "删好友": ("删除好友",),
     }
 
 
 def test_friend_help_command_is_not_registered(plugin):
-    names = set(plugin.sv.fullmatches)
+    names = set(plugin.sv.fullmatches) | set(plugin.sv.prefixes)
     for command in plugin.commands:
         names.add(command.name)
         names.update(command.aliases)
     assert "好友帮助" not in names
+
+
+def test_service_help_lists_write_commands_target_format_and_no_confirmation(plugin):
+    help_text = plugin.sv.help
+    for word in (
+        "加好友",
+        "同意好友",
+        "接受好友",
+        "拒绝好友",
+        "取消申请",
+        "取消好友申请",
+        "删好友",
+        "删除好友",
+        "13 位数字",
+        "二次确认",
+    ):
+        assert word in help_text, word
+
+
+def test_group_prefix_triggers_cover_write_commands_and_aliases(plugin):
+    assert set(plugin.sv.prefixes) == {
+        "加好友",
+        "同意好友",
+        "接受好友",
+        "拒绝好友",
+        "取消申请",
+        "取消好友申请",
+        "删好友",
+        "删除好友",
+    }
 
 
 @async_test
@@ -394,3 +501,268 @@ async def test_private_handler_reports_api_errors(plugin, monkeypatch):
     assert "查询失败" in text
     assert "服务端炸了" in text
     assert any("RuntimeError" in message for message in plugin.sv.logger.errors)
+
+
+@async_test
+async def test_group_write_commands_and_aliases_call_their_write_method(
+    plugin, monkeypatch
+):
+    cases = [
+        ("加好友", "friend_request", "已向 {viewer_id} 发送好友申请。"),
+        ("同意好友", "friend_accept", "已同意 {viewer_id} 的好友申请。"),
+        ("接受好友", "friend_accept", "已同意 {viewer_id} 的好友申请。"),
+        ("拒绝好友", "friend_reject", "已拒绝 {viewer_id} 的好友申请。"),
+        (
+            "取消申请",
+            "friend_cancel",
+            "已取消向 {viewer_id} 发出的好友申请。",
+        ),
+        (
+            "取消好友申请",
+            "friend_cancel",
+            "已取消向 {viewer_id} 发出的好友申请。",
+        ),
+        ("删好友", "friend_remove", "已删除好友 {viewer_id}。"),
+        ("删除好友", "friend_remove", "已删除好友 {viewer_id}。"),
+    ]
+    for command, method, success in cases:
+        default = account()
+        client = FakeWriteClient()
+        service = FakeAccountService(default=default, client=client)
+        bind_service(monkeypatch, plugin, service)
+        bot = FakeBot()
+
+        await plugin.sv.prefixes[command](
+            bot, write_group_event("4567890123456")
+        )
+
+        assert len(bot.sent) == 1, command
+        assert bot.sent[0][0] == success.format(
+            viewer_id="4567890123456"
+        ), command
+        assert service.default_calls == [100], command
+        assert service.queries == [(default, (), {})], command
+        assert client.calls == [
+            (method, {"target_viewer_id": 4567890123456})
+        ], command
+
+
+@async_test
+async def test_private_write_handlers_use_sender_default_account(
+    plugin, monkeypatch
+):
+    cases = [
+        ("加好友", "friend_request", "已向 {viewer_id} 发送好友申请。"),
+        ("同意好友", "friend_accept", "已同意 {viewer_id} 的好友申请。"),
+        ("拒绝好友", "friend_reject", "已拒绝 {viewer_id} 的好友申请。"),
+        (
+            "取消申请",
+            "friend_cancel",
+            "已取消向 {viewer_id} 发出的好友申请。",
+        ),
+        ("删好友", "friend_remove", "已删除好友 {viewer_id}。"),
+    ]
+    for name, method, success in cases:
+        default = account()
+        client = FakeWriteClient()
+        service = FakeAccountService(default=default, client=client)
+        bind_service(monkeypatch, plugin, service)
+        session = private_write_session(user_id=200, arg="4567890123456")
+
+        await private_handler(plugin, name)(session)
+
+        session.send.assert_awaited_once()
+        text = session.send.await_args.args[0]
+        assert text == success.format(viewer_id="4567890123456"), name
+        assert service.default_calls == [200], name
+        assert service.queries == [(default, (), {})], name
+        assert client.calls == [
+            (method, {"target_viewer_id": 4567890123456})
+        ], name
+
+
+@async_test
+async def test_private_write_handler_ignores_group_messages(plugin, monkeypatch):
+    get_ready = AsyncMock()
+    monkeypatch.setattr(plugin.module, "get_ready_service", get_ready)
+    session = private_write_session(
+        detail_type="group", arg="1234567890123"
+    )
+
+    await private_handler(plugin, "加好友")(session)
+
+    get_ready.assert_not_awaited()
+    session.send.assert_not_awaited()
+
+
+@async_test
+async def test_write_invalid_targets_are_rejected_before_service_or_game_request(
+    plugin, monkeypatch
+):
+    get_ready = AsyncMock()
+    monkeypatch.setattr(plugin.module, "get_ready_service", get_ready)
+    cases = [
+        ("加好友", ""),
+        ("加好友", "1234567890123 4567890123456"),
+        ("删好友", "凯露"),
+        ("同意好友", "123"),
+        ("取消申请", "1234567890123 额外参数"),
+    ]
+    for command, raw in cases:
+        bot = FakeBot()
+        await plugin.sv.prefixes[command](
+            bot, write_group_event(raw)
+        )
+        assert "13 位数字" in bot.sent[0][0], (command, raw)
+
+        session = private_write_session(arg=raw)
+        await private_handler(plugin, command)(session)
+        assert "13 位数字" in session.send.await_args.args[0], (
+            command,
+            raw,
+        )
+
+    get_ready.assert_not_awaited()
+
+
+@async_test
+async def test_group_write_rejects_mentioning_another_member_before_service(
+    plugin, monkeypatch
+):
+    get_ready = AsyncMock()
+    monkeypatch.setattr(plugin.module, "get_ready_service", get_ready)
+    message = FakeMessage(
+        [
+            SimpleNamespace(type="text", data={"text": "1234567890123"}),
+            SimpleNamespace(type="at", data={"qq": "123456"}),
+        ]
+    )
+    bot = FakeBot()
+
+    await plugin.sv.prefixes["加好友"](
+        bot, write_group_event(message=message)
+    )
+
+    assert "只操作本人账号" in bot.sent[0][0]
+    get_ready.assert_not_awaited()
+
+
+@async_test
+async def test_private_write_rejects_mentioning_another_member_before_service(
+    plugin, monkeypatch
+):
+    get_ready = AsyncMock()
+    monkeypatch.setattr(plugin.module, "get_ready_service", get_ready)
+    session = private_write_session(
+        arg="1234567890123",
+        message=[SimpleNamespace(type="at", data={"qq": "123456"})],
+    )
+
+    await private_handler(plugin, "删好友")(session)
+
+    assert "只操作本人账号" in session.send.await_args.args[0]
+    get_ready.assert_not_awaited()
+
+
+@async_test
+async def test_group_write_without_bound_account_prompts_and_skips_request(
+    plugin, monkeypatch
+):
+    client = FakeWriteClient()
+    service = FakeAccountService(default=None, client=client)
+    bind_service(monkeypatch, plugin, service)
+    bot = FakeBot()
+
+    await plugin.sv.prefixes["加好友"](
+        bot, write_group_event("1234567890123")
+    )
+
+    text = bot.sent[0][0]
+    assert "还没有绑定账号" in text
+    assert "绑定账号帮助" in text
+    assert service.default_calls == [100]
+    assert service.queries == []
+    assert client.calls == []
+
+
+@async_test
+async def test_group_write_taiwan_account_is_rejected_without_request(
+    plugin, monkeypatch
+):
+    client = FakeWriteClient()
+    service = FakeAccountService(default=account(platform=2), client=client)
+    bind_service(monkeypatch, plugin, service)
+    bot = FakeBot()
+
+    await plugin.sv.prefixes["删好友"](
+        bot, write_group_event("1234567890123")
+    )
+
+    assert "当前好友功能只支持 B服/渠道服" in bot.sent[0][0]
+    assert service.queries == []
+    assert client.calls == []
+
+
+@async_test
+async def test_group_write_taken_over_session_prompts_relogin(
+    plugin, monkeypatch
+):
+    default = account()
+    service = FakeAccountService(
+        default=default, query_error=SessionTakenOverError()
+    )
+    bind_service(monkeypatch, plugin, service)
+    bot = FakeBot()
+
+    await plugin.sv.prefixes["同意好友"](
+        bot, write_group_event("1234567890123")
+    )
+
+    text = bot.sent[0][0]
+    assert "【重登pcr】" in text
+    assert "重试" in text
+    assert service.queries == [(default, (), {})]
+
+
+@async_test
+async def test_group_write_api_error_is_reported_and_logged_without_success(
+    plugin, monkeypatch
+):
+    client = FakeWriteClient(error=RuntimeError("服务端炸了"))
+    service = FakeAccountService(default=account(), client=client)
+    bind_service(monkeypatch, plugin, service)
+    bot = FakeBot()
+
+    await plugin.sv.prefixes["加好友"](
+        bot, write_group_event("1234567890123")
+    )
+
+    text = bot.sent[0][0]
+    assert "操作失败" in text
+    assert "服务端炸了" in text
+    assert "发送好友申请" not in text
+    assert any(
+        "RuntimeError" in message and "服务端炸了" in message
+        for message in plugin.sv.logger.errors
+    ), plugin.sv.logger.errors
+
+
+@async_test
+async def test_private_write_api_error_is_reported_and_logged_without_success(
+    plugin, monkeypatch
+):
+    client = FakeWriteClient(error=RuntimeError("服务端炸了"))
+    service = FakeAccountService(default=account(), client=client)
+    bind_service(monkeypatch, plugin, service)
+    session = private_write_session(arg="1234567890123")
+
+    await private_handler(plugin, "删好友")(session)
+
+    text = session.send.await_args.args[0]
+    assert "操作失败" in text
+    assert "服务端炸了" in text
+    assert "已删除好友" not in text
+    assert any(
+        "RuntimeError" in message and "服务端炸了" in message
+        for message in plugin.sv.logger.errors
+    ), plugin.sv.logger.errors
