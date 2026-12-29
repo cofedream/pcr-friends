@@ -18,6 +18,10 @@ SESSION_TAKEN_OVER = (
     "游戏会话已失效（可能被顶号了）。若你已退出游戏，发送【重登pcr】后重试；"
     "否则请等游戏下线后再试。"
 )
+INVALID_TARGET = (
+    "目标必须是完整的 13 位数字 viewer_id，例如：加好友 1234567890123；"
+    "一次只处理一个目标。"
+)
 
 
 def _field(value: Any) -> str:
@@ -65,6 +69,10 @@ def format_list(header: str, items: Iterable[Any]) -> str:
     return "\n".join(lines)
 
 
-def format_error(exc: BaseException) -> str:
+def format_error(exc: BaseException, label: str = "查询失败") -> str:
     detail = str(exc).strip() or type(exc).__name__
-    return f"查询失败：{detail}"
+    return f"{label}：{detail}"
+
+
+def format_write_error(exc: BaseException) -> str:
+    return format_error(exc, "操作失败")

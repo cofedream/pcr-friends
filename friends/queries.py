@@ -16,15 +16,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Tuple
 
-from pcr_account import SessionTakenOverError
-from pcr_client import Platform, SessionExpiredError
-
-from .texts import (
-    NOT_BOUND,
-    SESSION_TAKEN_OVER,
-    TAIWAN_UNSUPPORTED,
-    format_list,
-)
+from .access import with_default_account
+from .texts import format_list
 
 # 方向映射（首版假设，待工单 06 真实账号确认）：(客户端方法, 响应字段)。
 INCOMING_ENDPOINT = ("friend_pending_list", "pending_list")
@@ -77,17 +70,9 @@ async def run_query(service, user_id: int, query: FriendQuery) -> str:
     ``query(account)`` 默认路径，不传 ``is_force=True``：共享会话被顶号时
     只提示用户【重登pcr】，不在后台自动强制重登把玩家踢下线。
     """
-    account = await service.default_account(user_id)
-    if account is None:
-        return NOT_BOUND
-    if account.platform == Platform.tw_id.value:
-        return TAIWAN_UNSUPPORTED
-
-    try:
-        client = await service.query(account)
+    async def fetch(client) -> str:
         response = await getattr(client, query.method)()
-    except (SessionTakenOverError, SessionExpiredError):
-        return SESSION_TAKEN_OVER
+        items = getattr(response, query.response_field, None) or []
+        return format_list(query.header, items)
 
-    items = getattr(response, query.response_field, None) or []
-    return format_list(query.header, items)
+    return await with_default_account(service, user_id, fetch)

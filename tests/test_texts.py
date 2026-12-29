@@ -67,3 +67,13 @@ def test_empty_list_keeps_header_only():
 def test_error_text_is_readable_and_falls_back_to_type_name():
     assert texts.format_error(RuntimeError("服务端炸了")) == "查询失败：服务端炸了"
     assert texts.format_error(RuntimeError()) == "查询失败：RuntimeError"
+
+
+def test_invalid_target_text_requires_13_digits_and_one_target():
+    assert "13 位数字" in texts.INVALID_TARGET
+    assert "一次只处理一个目标" in texts.INVALID_TARGET
+
+
+def test_write_error_text_is_readable_and_uses_operation_label():
+    assert texts.format_write_error(RuntimeError("网络炸了")) == "操作失败：网络炸了"
+    assert texts.format_write_error(RuntimeError()) == "操作失败：RuntimeError"
