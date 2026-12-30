@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 from pcr_account import SessionTakenOverError
+from pcr_client import MaintenanceError
 
 
 def async_test(func):
@@ -503,6 +504,52 @@ async def test_private_handler_reports_api_errors(plugin, monkeypatch):
     assert any("RuntimeError" in message for message in plugin.sv.logger.errors)
 
 
+def maintenance_error():
+    return MaintenanceError("2026-01-01 00:00:00")
+
+
+@async_test
+async def test_group_query_maintenance_returns_text_and_logs_only_warning(
+    plugin, monkeypatch
+):
+    error = maintenance_error()
+    client = FakeClient(error=error)
+    service = FakeAccountService(default=account(), client=client)
+    bind_service(monkeypatch, plugin, service)
+    bot = FakeBot()
+
+    await plugin.sv.fullmatches["查好友"](bot, group_event())
+
+    text = bot.sent[0][0]
+    assert text == str(error).strip()
+    assert "查询失败" not in text
+    assert plugin.sv.logger.errors == []
+    assert len(plugin.sv.logger.warnings) == 1
+    assert text in plugin.sv.logger.warnings[0]
+    assert "Traceback" not in plugin.sv.logger.warnings[0]
+
+
+@async_test
+async def test_private_query_maintenance_returns_text_and_logs_only_warning(
+    plugin, monkeypatch
+):
+    error = maintenance_error()
+    client = FakeClient(error=error)
+    service = FakeAccountService(default=account(), client=client)
+    bind_service(monkeypatch, plugin, service)
+    session = private_session()
+
+    await private_handler(plugin, "查好友")(session)
+
+    text = session.send.await_args.args[0]
+    assert text == str(error).strip()
+    assert "查询失败" not in text
+    assert plugin.sv.logger.errors == []
+    assert len(plugin.sv.logger.warnings) == 1
+    assert text in plugin.sv.logger.warnings[0]
+    assert "Traceback" not in plugin.sv.logger.warnings[0]
+
+
 @async_test
 async def test_group_write_commands_and_aliases_call_their_write_method(
     plugin, monkeypatch
@@ -748,6 +795,30 @@ async def test_group_write_api_error_is_reported_and_logged_without_success(
 
 
 @async_test
+async def test_group_write_maintenance_returns_text_and_logs_only_warning(
+    plugin, monkeypatch
+):
+    error = maintenance_error()
+    client = FakeWriteClient(error=error)
+    service = FakeAccountService(default=account(), client=client)
+    bind_service(monkeypatch, plugin, service)
+    bot = FakeBot()
+
+    await plugin.sv.prefixes["加好友"](
+        bot, write_group_event("1234567890123")
+    )
+
+    text = bot.sent[0][0]
+    assert text == str(error).strip()
+    assert "操作失败" not in text
+    assert "发送好友申请" not in text
+    assert plugin.sv.logger.errors == []
+    assert len(plugin.sv.logger.warnings) == 1
+    assert text in plugin.sv.logger.warnings[0]
+    assert "Traceback" not in plugin.sv.logger.warnings[0]
+
+
+@async_test
 async def test_private_write_api_error_is_reported_and_logged_without_success(
     plugin, monkeypatch
 ):
@@ -766,3 +837,25 @@ async def test_private_write_api_error_is_reported_and_logged_without_success(
         "RuntimeError" in message and "服务端炸了" in message
         for message in plugin.sv.logger.errors
     ), plugin.sv.logger.errors
+
+
+@async_test
+async def test_private_write_maintenance_returns_text_and_logs_only_warning(
+    plugin, monkeypatch
+):
+    error = maintenance_error()
+    client = FakeWriteClient(error=error)
+    service = FakeAccountService(default=account(), client=client)
+    bind_service(monkeypatch, plugin, service)
+    session = private_write_session(arg="1234567890123")
+
+    await private_handler(plugin, "删好友")(session)
+
+    text = session.send.await_args.args[0]
+    assert text == str(error).strip()
+    assert "操作失败" not in text
+    assert "已删除好友" not in text
+    assert plugin.sv.logger.errors == []
+    assert len(plugin.sv.logger.warnings) == 1
+    assert text in plugin.sv.logger.warnings[0]
+    assert "Traceback" not in plugin.sv.logger.warnings[0]

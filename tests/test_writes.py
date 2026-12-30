@@ -260,3 +260,21 @@ async def test_unexpected_write_api_error_is_not_swallowed():
         await writes.run_write(
             service, 100, write_for("拒绝好友"), "1234567890123"
         )
+
+
+@async_test
+async def test_maintenance_error_is_not_turned_into_session_hint():
+    from pcr_client import MaintenanceError
+
+    error = MaintenanceError("2026-01-01 00:00:00")
+    client = FakeWriteClient(error=error)
+    service = FakeAccountService(default=account(), client=client)
+
+    with pytest.raises(MaintenanceError):
+        await writes.run_write(
+            service, 100, write_for("加好友"), "1234567890123"
+        )
+
+    assert client.calls == [
+        ("friend_request", {"target_viewer_id": 1234567890123})
+    ]
