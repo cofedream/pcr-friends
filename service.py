@@ -15,6 +15,7 @@ from hoshino.typing import CommandSession, CQEvent, HoshinoBot
 from nonebot import on_command
 
 from pcr_account import get_ready_service
+from pcr_client import MaintenanceError
 
 from .friends.mentions import mentions_other_member
 from .friends.queries import QUERIES, FriendQuery, run_query
@@ -53,10 +54,18 @@ sv = Service(
 )
 
 
+def _warn_maintenance(action: str, exc: BaseException) -> None:
+    detail = str(exc).strip() or type(exc).__name__
+    sv.logger.warning(f"好友{action}遇到游戏维护，已返回维护提示：{detail}")
+
+
 async def _answer(user_id: int, query: FriendQuery) -> str:
     try:
         service = await get_ready_service()
         return await run_query(service, user_id, query)
+    except MaintenanceError as exc:
+        _warn_maintenance("查询", exc)
+        return format_error(exc)
     except Exception as exc:
         sv.logger.error(traceback.format_exc())
         return format_error(exc)
@@ -71,6 +80,9 @@ async def _answer_write(
     try:
         service = await get_ready_service()
         return await run_write(service, user_id, write, raw_target)
+    except MaintenanceError as exc:
+        _warn_maintenance("操作", exc)
+        return format_write_error(exc)
     except Exception as exc:
         sv.logger.error(traceback.format_exc())
         return format_write_error(exc)

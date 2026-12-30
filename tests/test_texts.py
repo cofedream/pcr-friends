@@ -2,6 +2,8 @@
 
 from types import SimpleNamespace
 
+from pcr_client import MaintenanceError
+
 from friends import texts
 
 
@@ -77,3 +79,30 @@ def test_invalid_target_text_requires_13_digits_and_one_target():
 def test_write_error_text_is_readable_and_uses_operation_label():
     assert texts.format_write_error(RuntimeError("网络炸了")) == "操作失败：网络炸了"
     assert texts.format_write_error(RuntimeError()) == "操作失败：RuntimeError"
+
+
+class EmptyMaintenanceError(MaintenanceError):
+    def __init__(self):
+        Exception.__init__(self)
+
+    def __str__(self):
+        return "  "
+
+
+def test_maintenance_error_returns_its_own_text_without_label():
+    error = MaintenanceError("2026-01-01 00:00:00")
+    expected = str(error).strip()
+
+    assert expected
+    assert texts.format_error(error) == expected
+    assert texts.format_write_error(error) == expected
+    assert "查询失败" not in texts.format_error(error)
+    assert "操作失败" not in texts.format_write_error(error)
+
+
+def test_empty_maintenance_text_falls_back_to_generic_message():
+    error = EmptyMaintenanceError()
+
+    assert texts.format_error(error) == texts.MAINTENANCE_FALLBACK
+    assert texts.format_write_error(error) == texts.MAINTENANCE_FALLBACK
+    assert "维护" in texts.MAINTENANCE_FALLBACK

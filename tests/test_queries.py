@@ -251,3 +251,17 @@ async def test_unexpected_api_error_is_not_swallowed():
 
     with pytest.raises(RuntimeError, match="服务端炸了"):
         await queries.run_query(service, 100, queries.FRIEND_LIST_QUERY)
+
+
+@async_test
+async def test_maintenance_error_is_not_turned_into_session_hint():
+    from pcr_client import MaintenanceError
+
+    error = MaintenanceError("2026-01-01 00:00:00")
+    client = FakeClient(error=error)
+    service = FakeAccountService(default=account(), client=client)
+
+    with pytest.raises(MaintenanceError):
+        await queries.run_query(service, 100, queries.FRIEND_LIST_QUERY)
+
+    assert client.calls == ["friend_list"]

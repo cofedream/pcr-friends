@@ -6,6 +6,8 @@ from datetime import datetime
 from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
+from pcr_client import MaintenanceError
+
 UNKNOWN = "未知"
 
 # 列表里的时间统一按游戏服务器所在时区展示，和运行 bot 的机器时区无关。
@@ -22,6 +24,7 @@ INVALID_TARGET = (
     "目标必须是完整的 13 位数字 viewer_id，例如：加好友 1234567890123；"
     "一次只处理一个目标。"
 )
+MAINTENANCE_FALLBACK = "游戏正在维护中，请耐心等待维护完成。"
 
 
 def _field(value: Any) -> str:
@@ -70,6 +73,8 @@ def format_list(header: str, items: Iterable[Any]) -> str:
 
 
 def format_error(exc: BaseException, label: str = "查询失败") -> str:
+    if isinstance(exc, MaintenanceError):
+        return str(exc).strip() or MAINTENANCE_FALLBACK
     detail = str(exc).strip() or type(exc).__name__
     return f"{label}：{detail}"
 
