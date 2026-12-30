@@ -25,9 +25,8 @@ HoshinoBot 的公主连结**游戏内好友**功能插件。账号解析、登�
    pip install -r requirements.txt
    ```
 
-   **当前 `requirements.txt` 还没有 pin `pcr-account` 版本**：带好友协议的新版本尚未发布，
-   最终固定的版本/tag 在工单 06 确认后再写进依赖声明。发布前的本地开发与验证用下面任一方式
-   复用本地 `pcr-account` checkout：
+   `requirements.txt` 已固定 `pcr-account v0.3.3`（含好友协议、`重登pcr` 与维护识别修复）。
+   本地开发或离线测试仍可用下面任一方式复用本地 `pcr-account` checkout：
 
    ```bash
    pip install -e /path/to/pcr-account
@@ -35,8 +34,8 @@ HoshinoBot 的公主连结**游戏内好友**功能插件。账号解析、登�
    PYTHONPATH=/path/to/pcr-account/lib python -m pytest
    ```
 
-   不要用 `@main` 之类会漂移的引用；发布后应固定到不可变 tag，并让 bot 的 venv 里只装
-   同一个 `pcr-account` 发行版（kanna、pcr-query 与本插件共用）。
+   不要用 `@main` 之类会漂移的引用；bot 的 venv 里只装同一个 `pcr-account` 发行版
+   （kanna、pcr-query 与本插件共用）。
 
 3. 在 HoshinoBot 的 `config.py` 里把 `pcr-friends` 加进 `MODULES_ON`：
 
@@ -195,6 +194,6 @@ pcr-friends/
 │   ├── texts.py         # 列表标题、字段格式、时间与错误提示
 │   └── mentions.py      # @ 别人检测（@bot、@全体成员不算）
 ├── tests/
-├── requirements.txt     # pcr-account 版本待工单 06 固定
+├── requirements.txt     # 固定 pcr-account v0.3.3（含好友协议）
 └── requirements-dev.txt
 ```

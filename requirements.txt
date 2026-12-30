@@ -1,12 +1,8 @@
 # 好友协议（friend_list / friend_pending_list / friend_request_list）由 pcr-account
 # 提供，pcr-friends 不复制账号、登录与会话逻辑。
 #
-# 带好友协议的新版本尚未发布，具体的 pcr-account 版本/tag 在工单 06 确认后写入
-# 这里；在此之前本地开发与离线测试用 editable 安装或 PYTHONPATH 复用本地
-# pcr-account：
-#
+# 固定到发布 tag（含好友协议、重登pcr 与维护识别修复）；不要写 @main。
+# 本地开发要改 pcr-account 时，再用 editable 安装或 PYTHONPATH 复用本地 checkout：
 #   pip install -e /path/to/pcr-account
 #   PYTHONPATH=/path/to/pcr-account/lib pytest
-#
-# 发布后在此固定为（tag 以工单 06 结论为准）：
-# pcr-account @ git+https://github.com/cofedream/pcr-account.git@<tag>
+pcr-account @ git+https://github.com/cofedream/pcr-account.git@v0.3.3
