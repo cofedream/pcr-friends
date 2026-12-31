@@ -25,7 +25,7 @@ HoshinoBot 的公主连结**游戏内好友**功能插件。账号解析、登�
    pip install -r requirements.txt
    ```
 
-   `requirements.txt` 已固定 `pcr-account v0.3.3`（含好友协议、`重登pcr` 与维护识别修复）。
+   `requirements.txt` 已固定 `pcr-account v0.3.4`（含好友协议、`重登pcr`、维护识别与好友写操作空响应修复）。
    本地开发或离线测试仍可用下面任一方式复用本地 `pcr-account` checkout：
 
    ```bash
@@ -194,6 +194,6 @@ pcr-friends/
 │   ├── texts.py         # 列表标题、字段格式、时间与错误提示
 │   └── mentions.py      # @ 别人检测（@bot、@全体成员不算）
 ├── tests/
-├── requirements.txt     # 固定 pcr-account v0.3.3（含好友协议）
+├── requirements.txt     # 固定 pcr-account v0.3.4（含好友协议）
 └── requirements-dev.txt
 ```
