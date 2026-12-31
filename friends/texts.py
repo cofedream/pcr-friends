@@ -54,13 +54,12 @@ def format_time(value: Any) -> str:
 
 
 def format_friend_line(item: Any) -> str:
-    """一行好友/申请：viewer_id 昵称 Lv.等级 最近登录 时间 战力 total_power。"""
+    """一行好友/申请：viewer_id 昵称 Lv.等级 最近登录 时间（不展示战力）。"""
     return (
         f"{_field(getattr(item, 'viewer_id', None))} "
         f"{_field(getattr(item, 'name', None))} "
         f"Lv.{_field(getattr(item, 'level', None))} "
-        f"最近登录 {format_time(getattr(item, 'last_login_time', None))} "
-        f"战力 {_field(getattr(item, 'total_power', None))}"
+        f"最近登录 {format_time(getattr(item, 'last_login_time', None))}"
     )
 
 

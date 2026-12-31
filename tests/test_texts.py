@@ -13,7 +13,6 @@ def friend(**overrides):
         "name": "栞栞",
         "level": 310,
         "last_login_time": 1_700_000_000,
-        "total_power": 1234567,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -23,9 +22,15 @@ def test_friend_line_shows_fields_in_fixed_order():
     line = texts.format_friend_line(friend())
 
     assert line == (
-        "1234567890123 栞栞 Lv.310 "
-        "最近登录 2023-11-15 06:13 战力 1234567"
+        "1234567890123 栞栞 Lv.310 最近登录 2023-11-15 06:13"
     )
+
+
+def test_total_power_is_not_shown():
+    line = texts.format_friend_line(friend(total_power=987654321))
+
+    assert "战力" not in line
+    assert "987654321" not in line
 
 
 def test_missing_fields_show_unknown():
@@ -34,11 +39,10 @@ def test_missing_fields_show_unknown():
         name=None,
         level=None,
         last_login_time=None,
-        total_power=None,
     )
 
     assert texts.format_friend_line(item) == (
-        "未知 未知 Lv.未知 最近登录 未知 战力 未知"
+        "未知 未知 Lv.未知 最近登录 未知"
     )
 
 

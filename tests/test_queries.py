@@ -24,13 +24,12 @@ def account(platform=0):
 
 
 def item(viewer_id=1234567890123, name="栞栞", level=310, last_login_time=1_700_000_000,
-         total_power=1234567, **extra):
+         **extra):
     values = {
         "viewer_id": viewer_id,
         "name": name,
         "level": level,
         "last_login_time": last_login_time,
-        "total_power": total_power,
     }
     values.update(extra)
     return SimpleNamespace(**values)
@@ -90,7 +89,6 @@ async def test_friend_list_uses_default_account_and_default_query_path():
                         name="凯露",
                         level=280,
                         last_login_time=None,
-                        total_power=999,
                     ),
                 ],
                 campaign_target_list=[],
@@ -108,8 +106,8 @@ async def test_friend_list_uses_default_account_and_default_query_path():
     assert text == "\n".join(
         [
             "好友 2 人",
-            "1234567890123 栞栞 Lv.310 最近登录 2023-11-15 06:13 战力 1234567",
-            "4567890123456 凯露 Lv.280 最近登录 未知 战力 999",
+            "1234567890123 栞栞 Lv.310 最近登录 2023-11-15 06:13",
+            "4567890123456 凯露 Lv.280 最近登录 未知",
         ]
     )
 
@@ -229,7 +227,7 @@ async def test_outgoing_application_query_maps_to_request_list_and_report_count(
 async def test_query_order_and_missing_fields_are_kept():
     first = item(viewer_id=1111111111111, name="甲")
     second = item(viewer_id=2222222222222, name=None, level=None,
-                  last_login_time=None, total_power=None)
+                  last_login_time=None)
     client = FakeClient(
         {"friend_list": SimpleNamespace(friend_list=[first, second])}
     )
@@ -240,7 +238,7 @@ async def test_query_order_and_missing_fields_are_kept():
     lines = text.splitlines()
     assert lines[1].startswith("1111111111111 甲 ")
     assert lines[2] == (
-        "2222222222222 未知 Lv.未知 最近登录 未知 战力 未知"
+        "2222222222222 未知 Lv.未知 最近登录 未知"
     )
 
 

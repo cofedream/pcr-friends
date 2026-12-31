@@ -29,7 +29,6 @@ def item(**overrides):
         "name": "栞栞",
         "level": 310,
         "last_login_time": 1_700_000_000,
-        "total_power": 1234567,
     }
     values.update(overrides)
     return SimpleNamespace(**values)
@@ -283,7 +282,7 @@ async def test_group_friend_query_uses_sender_default_account(plugin, monkeypatc
     assert bot.sent[0][0] == "\n".join(
         [
             "好友 1 人",
-            "1234567890123 栞栞 Lv.310 最近登录 2023-11-15 06:13 战力 1234567",
+            "1234567890123 栞栞 Lv.310 最近登录 2023-11-15 06:13",
         ]
     )
     assert service.default_calls == [100]
